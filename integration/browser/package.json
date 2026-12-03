@@ -1,7 +1,7 @@
 {
   "name": "buderus2mqtt-browser-it",
   "private": true,
-  "description": "Browser-Test der Weboberfläche für die Integrationstests (siehe integration/docker-compose.yml)",
+  "description": "Browser-Test der Weboberfläche für die Integrationstests (siehe docker-compose.dev.yml)",
   "scripts": {
     "test": "playwright test"
   },

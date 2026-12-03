@@ -1,9 +1,13 @@
-# Lokale Entwicklung: Mosquitto-Broker (ohne Authentifizierung) und lokal gebautes Image.
+# Lokale Entwicklung und Integrationstests: Mosquitto-Broker (ohne Authentifizierung),
+# Mock-Gateway, lokal gebaute App, Checker und Browser-Test.
 #
 # Nur Broker:          docker compose -f docker-compose.dev.yml up -d mosquitto
-# Broker + Programm:   docker compose -f docker-compose.dev.yml up -d --build
+# Alles:               docker compose -f docker-compose.dev.yml up -d --build
+# Integrationstests:   make integration (integration/run.sh)
 #
-# Für das Programm im Container in .env setzen: MQTT_BROKER=tcp://mosquitto:1883
+# Für das Programm außerhalb des Containers in .env setzen: MQTT_BROKER=tcp://mosquitto:1883
+name: buderus2mqtt-dev
+
 services:
   mosquitto:
     image: eclipse-mosquitto:2
@@ -11,15 +15,57 @@ services:
       - "1883:1883"
     command: mosquitto -c /mosquitto-no-auth.conf
 
+  mock-gateway:
+    image: buderus2mqtt-it-tools:local
+    build:
+      context: .
+      dockerfile: integration/Dockerfile
+    entrypoint: ["/mockgateway"]
+    volumes:
+      - ./integration/fixtures/gateway:/fixtures/gateway:ro
+    healthcheck:
+      test: ["CMD", "/mockgateway", "-healthcheck"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
 
-#  buderus2mqtt:
-#    build:
-#      context: .
-#      args:
-#        VERSION: dev
-#    image: buderus2mqtt:dev
-#    env_file: .env
-#    ports:
-#      - "8080:8080"
-#    depends_on:
-#      - mosquitto
+  buderus2mqtt:
+    build:
+      context: .
+      args:
+        VERSION: it
+    environment:
+      BUDERUS_HOST: mock-gateway
+      BUDERUS_PORT: "9443"
+      BUDERUS_TOKEN: it-token
+      MQTT_BROKER: tcp://mosquitto:1883
+      MQTT_TOPIC_PREFIX: buderus/wp
+      DEVICE_ID: wp
+      POLL_INTERVAL: 10s
+      WEB_ENABLED: "true"
+      WEB_LISTEN: ":8080"
+    depends_on:
+      mosquitto:
+        condition: service_started
+      mock-gateway:
+        condition: service_healthy
+
+  checker:
+    image: buderus2mqtt-it-tools:local
+    build:
+      context: .
+      dockerfile: integration/Dockerfile
+    entrypoint: ["/checker"]
+    volumes:
+      - ./integration/expected:/expected:ro
+    depends_on:
+      - buderus2mqtt
+
+  browser:
+    build: ./integration/browser
+    environment:
+      APP_URL: http://buderus2mqtt:8080/
+    volumes:
+      - ./integration/browser/tests:/tests/tests:ro
+    depends_on:
+      - buderus2mqtt

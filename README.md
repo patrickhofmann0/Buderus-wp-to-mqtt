@@ -256,7 +256,7 @@ Einzelnen Test ausführen: `go test ./internal/config -run TestSlugify -v`
 
 ### Integrationstests
 
-`make integration` startet einen kompletten Stack aus `integration/docker-compose.yml`:
+`make integration` startet einen kompletten Stack aus `docker-compose.dev.yml`:
 
 - `mock-gateway`: simuliert die Gateway-API mit JSON-Fixtures aus `integration/fixtures/gateway/`. Fehlt eine Datei, antwortet es mit 404 (wie das echte Gateway).
 - `mosquitto` und `buderus2mqtt` (lokal gebautes Image mit `WEB_ENABLED=true`).
@@ -269,7 +269,7 @@ Ohne Docker prüft `go test ./integration/...` Fixtures, Client, Poller und Disc
 
 ### Dev Container (VS Code / IntelliJ)
 
-Unter `.devcontainer/` liegt ein Dev Container mit Go 1.27, golangci-lint v2.15.0 (wie CI), `make`, `mosquitto-clients` und [opencode](https://opencode.ai) 2.2.5. Zusammen mit dem Container startet der Mosquitto-Broker aus `docker-compose.dev.yml`. Das Repo wird nach `/workspaces/Buderus-wp-to-mqtt` gemountet.
+Unter `.devcontainer/` liegt ein Dev Container mit Go 1.27, golangci-lint v2.15.0 (wie CI), `make`, `mosquitto-clients` und [opencode](https://opencode.ai) 2.2.5. Zusammen mit dem Container starten Mosquitto, Mock-Gateway und die App sowie einmalig `checker` und `browser` aus `docker-compose.dev.yml` (Ergebnis in den Compose-Logs auf dem Host). Das Repo wird nach `/workspaces/Buderus-wp-to-mqtt` gemountet.
 
 Voraussetzungen auf dem Host: Docker und `~/.config/opencode/cli.json` (wird beim ersten Start von opencode angelegt; die Terminal-Einstellungen werden schreibgeschützt übernommen).
 
