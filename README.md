@@ -256,7 +256,7 @@ Einzelnen Test ausführen: `go test ./internal/config -run TestSlugify -v`
 
 ### Integrationstests
 
-`make integration` startet einen kompletten Stack aus `docker-compose.dev.yml`:
+`make integration` startet einen kompletten Stack aus `docker-compose.dev.yml` (läuft auch in der CI, das Image wird nur bei grünen Integrationstests gebaut):
 
 - `mock-gateway`: simuliert die Gateway-API mit JSON-Fixtures aus `integration/fixtures/gateway/`. Fehlt eine Datei, antwortet es mit 404 (wie das echte Gateway).
 - `mosquitto` und `buderus2mqtt` (lokal gebautes Image mit `WEB_ENABLED=true`).
