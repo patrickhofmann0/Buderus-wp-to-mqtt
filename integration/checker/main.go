@@ -173,9 +173,13 @@ func connectMQTT(o options, rec *recorder, clientID string) (paho.Client, error)
 
 	for _, filter := range []string{o.topicPrefix + "/#", o.discoveryPrefix + "/#"} {
 		sub := client.Subscribe(filter, 1, rec.handle)
-		if !sub.WaitTimeout(10*time.Second) || sub.Error() != nil {
+		if !sub.WaitTimeout(10 * time.Second) {
 			client.Disconnect(250)
-			return nil, fmt.Errorf("subscribe %s fehlgeschlagen: %v", filter, sub.Error())
+			return nil, fmt.Errorf("subscribe %s: Zeitüberschreitung", filter)
+		}
+		if err := sub.Error(); err != nil {
+			client.Disconnect(250)
+			return nil, fmt.Errorf("subscribe %s fehlgeschlagen: %w", filter, err)
 		}
 	}
 	return client, nil

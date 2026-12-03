@@ -23,7 +23,7 @@ import (
 func NewHandler(fsys fs.FS, token string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+token {
-			log.Printf("401 %s", r.URL.Path)
+			log.Printf("401 %q", r.URL.Path) //nolint:gosec // Testgateway; %q escaped den Pfad bereits
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
@@ -31,13 +31,13 @@ func NewHandler(fsys fs.FS, token string) http.Handler {
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/") + ".json"
 		data, err := fs.ReadFile(fsys, name)
 		if err != nil {
-			log.Printf("404 %s", r.URL.Path)
+			log.Printf("404 %q", r.URL.Path) //nolint:gosec // Testgateway; %q escaped den Pfad bereits
 			http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
 			return
 		}
-		log.Printf("200 %s", r.URL.Path)
+		log.Printf("200 %q", r.URL.Path) //nolint:gosec // Testgateway; %q escaped den Pfad bereits
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(data)
+		_, _ = w.Write(data) //nolint:gosec // Mock-Antwort aus eigenen JSON-Fixtures; Request-Daten werden nicht zurückgespiegelt
 	})
 }
 
