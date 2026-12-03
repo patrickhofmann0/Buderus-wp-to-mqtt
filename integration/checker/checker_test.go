@@ -15,6 +15,20 @@ import (
 
 const testPrefix = "buderus/wp"
 
+type testMessage struct {
+	topic    string
+	payload  []byte
+	retained bool
+}
+
+func (m testMessage) Duplicate() bool   { return false }
+func (m testMessage) Qos() byte         { return 1 }
+func (m testMessage) Retained() bool    { return m.retained }
+func (m testMessage) Topic() string     { return m.topic }
+func (m testMessage) MessageID() uint16 { return 0 }
+func (m testMessage) Payload() []byte   { return m.payload }
+func (m testMessage) Ack()              {}
+
 func testOptions() options {
 	return options{topicPrefix: testPrefix, discoveryPrefix: "homeassistant"}
 }
@@ -68,6 +82,37 @@ func TestCheckMQTTReportsDeviations(t *testing.T) {
 	for _, want := range []string{"buderus/wp/flow: erwartet", "buderus/wp/pressure: keine Nachricht", "buderus/wp/neu: unerwartetes Topic", "buderus/wp/status: erwartet"} {
 		if !strings.Contains(problems, want) {
 			t.Errorf("Abweichung %q fehlt in:\n%s", want, problems)
+		}
+	}
+}
+
+func TestRetainedRecorder(t *testing.T) {
+	e := loadTestExpectations(t)
+	msgs := expectedMessages(t, e)
+	rec := &recorder{msgs: map[string][]byte{}, retainedOnly: true}
+
+	for topic, payload := range msgs {
+		rec.handle(nil, testMessage{topic: topic, payload: payload})
+	}
+	if problems := checkMQTT(rec.snapshot(), testOptions(), e); len(problems) == 0 {
+		t.Fatal("Live-Nachrichten dürfen fehlende Retained-Nachrichten nicht ersetzen")
+	}
+
+	for topic, payload := range msgs {
+		rec.handle(nil, testMessage{topic: topic, payload: payload, retained: true})
+		rec.handle(nil, testMessage{topic: topic, payload: []byte("live")})
+	}
+	if problems := checkMQTT(rec.snapshot(), testOptions(), e); len(problems) != 0 {
+		t.Fatalf("Live-Nachrichten dürfen Retained-Nachrichten nicht überschreiben: %v", problems)
+	}
+
+	for topic := range msgs {
+		missing := &recorder{msgs: map[string][]byte{}, retainedOnly: true}
+		for other, payload := range msgs {
+			missing.handle(nil, testMessage{topic: other, payload: payload, retained: other != topic})
+		}
+		if problems := checkMQTT(missing.snapshot(), testOptions(), e); len(problems) == 0 {
+			t.Errorf("fehlender Retained-Replay für %s nicht erkannt", topic)
 		}
 	}
 }

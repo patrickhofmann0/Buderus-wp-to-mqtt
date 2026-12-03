@@ -15,6 +15,11 @@ services:
     entrypoint: ["/mockgateway"]
     volumes:
       - ./fixtures/gateway:/fixtures/gateway:ro
+    healthcheck:
+      test: ["CMD", "/mockgateway", "-healthcheck"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
 
   buderus2mqtt:
     build:
@@ -32,8 +37,10 @@ services:
       WEB_ENABLED: "true"
       WEB_LISTEN: ":8080"
     depends_on:
-      - mosquitto
-      - mock-gateway
+      mosquitto:
+        condition: service_started
+      mock-gateway:
+        condition: service_healthy
 
   checker:
     image: buderus2mqtt-it-tools:local

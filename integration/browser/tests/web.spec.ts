@@ -22,14 +22,14 @@ test("Weboberfläche zeigt die veröffentlichten Werte und Status", async ({ pag
   await expect(page.locator("#live")).toHaveClass(/\bon\b/);
 
   // Temperaturen: Außentemperatur ist ein Fühlerfehler, Rücklauf unplausibel -> beide fehlen.
-  await expect(page.locator('[data-field="temperatures.supply"]')).toHaveText("38,2");
+  await expect(page.locator('[data-field="temperatures.supply"]')).toHaveText(["38,2", "38,2"]);
   await expect(page.locator('[data-field="temperatures.return"]')).toHaveText("–");
   await expect(page.locator("div.row[data-needs-both]")).toHaveClass(/\bhidden\b/);
   await expect(page.locator('[data-field="temperatures.dhwActual"]')).toHaveText("49,6");
   await expect(page.locator('[data-field="temperatures.dhwSetpoint"]')).toHaveText("55,0");
 
   // Leistung, Volumenstrom, Druck
-  await expect(page.locator('[data-field="power.compressorPower"]')).toHaveText("1.480");
+  await expect(page.locator('[data-field="power.compressorPower"]')).toHaveText(["1.480", "1.480"]);
   await expect(page.locator('[data-field="power.modulation"]')).toHaveText("46");
   await expect(page.locator('[data-field="flow.heating"]')).toHaveText("20,0");
   await expect(page.locator('[data-field="flow.dhw"]')).toHaveText("8,5");

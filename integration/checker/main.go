@@ -92,13 +92,22 @@ func run(o options) error {
 	defer cancel()
 
 	rec := &recorder{msgs: map[string][]byte{}}
-	client, err := connectMQTT(o, rec)
+	client, err := connectMQTT(o, rec, "buderus2mqtt-checker")
 	if err != nil {
 		return err
 	}
 	defer client.Disconnect(250)
 
 	if err := waitFor(ctx, "MQTT", func() []string { return checkMQTT(rec.snapshot(), o, exp) }); err != nil {
+		return err
+	}
+	retained := &recorder{msgs: map[string][]byte{}, retainedOnly: true}
+	replayClient, err := connectMQTT(o, retained, "buderus2mqtt-checker-replay")
+	if err != nil {
+		return err
+	}
+	defer replayClient.Disconnect(250)
+	if err := waitFor(ctx, "MQTT Retained-Replay", func() []string { return checkMQTT(retained.snapshot(), o, exp) }); err != nil {
 		return err
 	}
 	return waitFor(ctx, "Web", func() []string { return checkWeb(ctx, o, exp) })
@@ -120,13 +129,17 @@ func waitFor(ctx context.Context, name string, check func() []string) error {
 	}
 }
 
-// recorder hält die jeweils letzte (retained) Nachricht pro Topic.
+// recorder hält die jeweils letzte zugelassene Nachricht pro Topic.
 type recorder struct {
-	mu   sync.Mutex
-	msgs map[string][]byte
+	mu           sync.Mutex
+	msgs         map[string][]byte
+	retainedOnly bool
 }
 
 func (r *recorder) handle(_ paho.Client, m paho.Message) {
+	if r.retainedOnly && !m.Retained() {
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.msgs[m.Topic()] = append([]byte(nil), m.Payload()...)
@@ -142,10 +155,10 @@ func (r *recorder) snapshot() map[string][]byte {
 	return cp
 }
 
-func connectMQTT(o options, rec *recorder) (paho.Client, error) {
+func connectMQTT(o options, rec *recorder, clientID string) (paho.Client, error) {
 	opts := paho.NewClientOptions().
 		AddBroker(o.broker).
-		SetClientID("buderus2mqtt-checker").
+		SetClientID(clientID).
 		SetConnectRetry(true).
 		SetConnectRetryInterval(time.Second)
 	client := paho.NewClient(opts)
@@ -161,6 +174,7 @@ func connectMQTT(o options, rec *recorder) (paho.Client, error) {
 	for _, filter := range []string{o.topicPrefix + "/#", o.discoveryPrefix + "/#"} {
 		sub := client.Subscribe(filter, 1, rec.handle)
 		if !sub.WaitTimeout(10*time.Second) || sub.Error() != nil {
+			client.Disconnect(250)
 			return nil, fmt.Errorf("subscribe %s fehlgeschlagen: %v", filter, sub.Error())
 		}
 	}
