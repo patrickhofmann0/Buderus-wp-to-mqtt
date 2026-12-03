@@ -3,7 +3,7 @@ IMAGE   := buderus2mqtt:dev
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: all build run test lint fmt tidy docker clean agent
+.PHONY: all build run test integration lint fmt tidy docker clean agent
 
 all: fmt lint test build
 
@@ -16,6 +16,10 @@ run:
 
 test:
 	go test -race -cover ./...
+
+# Integrationstests mit Docker Compose (Mock-Gateway, Mosquitto, App, Checker, Browser-Test).
+integration:
+	integration/run.sh
 
 lint:
 	golangci-lint run

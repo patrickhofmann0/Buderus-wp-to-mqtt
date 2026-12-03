@@ -31,9 +31,18 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+  integration:
+    name: Integrationstests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Integrationstests
+        run: make integration
+
   docker:
     name: Build & Push Image
-    needs: test
+    needs: [test, integration]
     # Pull Requests: nur Lint & Test, kein Image.
     if: github.event_name == 'push'
     runs-on: ubuntu-latest

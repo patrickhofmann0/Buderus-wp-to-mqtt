@@ -1,8 +1,8 @@
 {
   "name": "buderus2mqtt",
-  "dockerComposeFile": ["docker-compose.yml", "../docker-compose.dev.yml"],
+  "dockerComposeFile": ["../docker-compose.dev.yml", "docker-compose.yml"],
   "service": "dev",
-  "runServices": ["dev", "mosquitto"],
+  "runServices": ["dev", "mosquitto", "mock-gateway", "buderus2mqtt", "checker", "browser"],
   "workspaceFolder": "/workspaces/Buderus-wp-to-mqtt",
   "remoteUser": "vscode",
   "initializeCommand": "bash .devcontainer/initialize.sh",

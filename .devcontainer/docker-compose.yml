@@ -1,6 +1,6 @@
 # Ergänzt docker-compose.dev.yml (Mosquitto) um den Entwicklungs-Container.
-# Relative Pfade beziehen sich auf dieses Verzeichnis (.devcontainer/), weil
-# diese Datei in devcontainer.json als erste angegeben ist.
+# Relative Pfade beziehen sich auf das Repo-Root, weil docker-compose.dev.yml
+# in devcontainer.json als erste Datei angegeben ist.
 services:
   dev:
     # Das Image baut initialize.sh vorab mit "docker build". Ein build-Abschnitt
@@ -14,7 +14,7 @@ services:
     depends_on:
       - mosquitto
     volumes:
-      - ..:/workspaces/Buderus-wp-to-mqtt:cached
+      - .:/workspaces/Buderus-wp-to-mqtt:cached
       - go-mod-cache:/go/pkg/mod
       # Datenbank von opencode (Sitzungen und Anmeldung). opencode V2 speichert
       # Zugangsdaten in SQLite statt in auth.json; nach einmaligem
@@ -31,7 +31,7 @@ services:
         bind:
           create_host_path: false
       # Harte Verbote für opencode im Container (siehe Datei).
-      - ./opencode.jsonc:/home/vscode/.config/opencode/opencode.jsonc:ro
+      - ./.devcontainer/opencode.jsonc:/home/vscode/.config/opencode/opencode.jsonc:ro
 
 volumes:
   go-mod-cache:
