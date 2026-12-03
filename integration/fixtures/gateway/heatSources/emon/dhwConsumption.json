@@ -1,0 +1,1 @@
+{"id":"/heatSources/emon/dhwConsumption","type":"emonValue","unit":"kWh","values":[{"outputProduced":1520.4},{"compressor":955.25},{"eheater":12.5}]}

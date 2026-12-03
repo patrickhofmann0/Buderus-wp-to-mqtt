@@ -250,8 +250,22 @@ Tipp: Mit `POLL_INTERVAL=30s` und `LOG_LEVEL=debug` sieht man schneller Ergebnis
 | `make fmt` | `golangci-lint fmt` | Code formatieren |
 | `make tidy` | `go mod tidy` | `go.mod`/`go.sum` aufräumen |
 | `make docker` | `docker build --build-arg VERSION=dev -t buderus2mqtt:dev .` | Docker-Image lokal bauen |
+| `make integration` | `integration/run.sh` | Integrationstests mit Docker Compose (siehe unten) |
 
 Einzelnen Test ausführen: `go test ./internal/config -run TestSlugify -v`
+
+### Integrationstests
+
+`make integration` startet einen kompletten Stack aus `integration/docker-compose.yml`:
+
+- `mock-gateway`: simuliert die Gateway-API mit JSON-Fixtures aus `integration/fixtures/gateway/`. Fehlt eine Datei, antwortet es mit 404 (wie das echte Gateway).
+- `mosquitto` und `buderus2mqtt` (lokal gebautes Image mit `WEB_ENABLED=true`).
+- `checker`: prüft MQTT-Topics, Retained-Status und Home-Assistant-Discovery exakt gegen `integration/expected/`, danach `/healthz`, `/api/state` und `/api/events` (SSE).
+- `browser`: Playwright-Test (`integration/browser/tests/web.spec.ts`) prüft die gerenderten Werte und Status der Weboberfläche.
+
+Ändert man einen Messwert, muss man die Fixture und die passende Datei in `integration/expected/` gemeinsam anpassen. Die Abweichung zeigt der Checker mit Topic und Soll/Ist.
+
+Ohne Docker prüft `go test ./integration/...` Fixtures, Client, Poller und Discovery in-process.
 
 ### Dev Container (VS Code / IntelliJ)
 
@@ -390,6 +404,7 @@ internal/buderus/            REST-Client und JSON-Modelle des Gateways
 internal/mqtt/               MQTT-Verbindung (Paho) und Home-Assistant-Discovery
 internal/app/                Poller: Werte abfragen und veröffentlichen
 internal/web/                Weboberfläche: Zustandsspeicher, HTTP-Server, statische Dateien (go:embed)
+integration/                 Integrationstests: Mock-Gateway, erwartete Werte, Checker, Browser-Test (Docker Compose)
 ```
 
 `internal/` ist ein Go-Mechanismus: Diese Packages können nur innerhalb dieses Moduls importiert werden.

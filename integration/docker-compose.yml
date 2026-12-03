@@ -1,0 +1,56 @@
+# Integrationstest-Stack: Mock-Gateway, Mosquitto, buderus2mqtt (lokal gebaut), Checker und Browser-Test.
+# Start und Auswertung über integration/run.sh bzw. `make integration`.
+name: buderus2mqtt-it
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    command: mosquitto -c /mosquitto-no-auth.conf
+
+  mock-gateway:
+    image: buderus2mqtt-it-tools:local
+    build:
+      context: ..
+      dockerfile: integration/Dockerfile
+    entrypoint: ["/mockgateway"]
+    volumes:
+      - ./fixtures/gateway:/fixtures/gateway:ro
+
+  buderus2mqtt:
+    build:
+      context: ..
+      args:
+        VERSION: it
+    environment:
+      BUDERUS_HOST: mock-gateway
+      BUDERUS_PORT: "9443"
+      BUDERUS_TOKEN: it-token
+      MQTT_BROKER: tcp://mosquitto:1883
+      MQTT_TOPIC_PREFIX: buderus/wp
+      DEVICE_ID: wp
+      POLL_INTERVAL: 10s
+      WEB_ENABLED: "true"
+      WEB_LISTEN: ":8080"
+    depends_on:
+      - mosquitto
+      - mock-gateway
+
+  checker:
+    image: buderus2mqtt-it-tools:local
+    build:
+      context: ..
+      dockerfile: integration/Dockerfile
+    entrypoint: ["/checker"]
+    volumes:
+      - ./expected:/expected:ro
+    depends_on:
+      - buderus2mqtt
+
+  browser:
+    build: ./browser
+    environment:
+      APP_URL: http://buderus2mqtt:8080/
+    volumes:
+      - ./browser/tests:/tests/tests:ro
+    depends_on:
+      - buderus2mqtt
