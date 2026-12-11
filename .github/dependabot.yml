@@ -6,9 +6,12 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      go-dependencies:
+      go-minor-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
     commit-message:
       prefix: "deps"
 
@@ -38,8 +41,11 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      github-actions:
+      actions-minor-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
     commit-message:
       prefix: "ci"
