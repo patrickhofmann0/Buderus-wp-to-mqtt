@@ -7,6 +7,7 @@ import subprocess
 
 VERSION = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 MARKER = "automatisches-dependabot-release"
+MAX_ATTEMPTS = 3
 REPOSITORY = os.environ.get("REPOSITORY", "")
 
 
@@ -40,6 +41,16 @@ def approved_pull_request(pr, sha, comments):
     )
 
 
+def approved_commit(sha):
+    for pr in api_pages(f"repos/{REPOSITORY}/commits/{sha}/pulls?per_page=100"):
+        if pr["user"]["login"] != "dependabot[bot]" or pr["merge_commit_sha"] != sha:
+            continue
+        comments = api_pages(f"repos/{REPOSITORY}/issues/{pr['number']}/comments?per_page=100")
+        if approved_pull_request(pr, sha, comments):
+            return True
+    return False
+
+
 def dispatch(tag):
     command("gh", "workflow", "run", "build.yml", "--repo", REPOSITORY, "--ref", tag)
     print(f"Build für {tag} gestartet")
@@ -52,12 +63,19 @@ def resume_release(tag):
     if any(release["tag_name"] == tag for release in releases):
         return False
     sha = command("git", "rev-parse", f"{tag}^{{commit}}")
-    runs = json.loads(command(
+    runs = [run for run in json.loads(command(
         "gh", "run", "list", "--repo", REPOSITORY, "--workflow", "build.yml",
         "--event", "workflow_dispatch", "--limit", "100", "--json", "headSha,status",
-    ))
-    if any(run["headSha"] == sha and run["status"] != "completed" for run in runs):
+    )) if run["headSha"] == sha]
+    if any(run["status"] != "completed" for run in runs):
         print(f"Build für {tag} läuft bereits")
+    elif len(runs) >= MAX_ATTEMPTS:
+        # Bewusst ein Fehler: Der Lauf bleibt rot, bis das Release manuell nachgeholt,
+        # das Tag gelöscht oder ein neueres Versions-Tag erstellt wurde.
+        raise RuntimeError(
+            f"Build für {tag} ist {len(runs)}-mal ohne Release beendet worden; "
+            "kein weiterer automatischer Versuch"
+        )
     else:
         dispatch(tag)
     return True
@@ -74,20 +92,17 @@ def main():
         return
 
     commits = command("git", "rev-list", "--first-parent", "--reverse", f"{base}..origin/main").splitlines()
-    target = None
-    for sha in commits:
-        prs = api_pages(f"repos/{REPOSITORY}/commits/{sha}/pulls?per_page=100")
-        for pr in prs:
-            if pr["user"]["login"] != "dependabot[bot]" or pr["merge_commit_sha"] != sha:
-                continue
-            comments = api_pages(f"repos/{REPOSITORY}/issues/{pr['number']}/comments?per_page=100")
-            if approved_pull_request(pr, sha, comments):
-                target = sha
-                break
-
-    if target is None:
-        print("Kein freigegebenes Dependabot-Update seit dem letzten Release")
+    if not commits:
+        print("Keine neuen Commits seit dem letzten Release")
         return
+    # Nur releasen, wenn main seit dem letzten Tag ausschließlich freigegebene Dependabot-Updates
+    # enthält. Eigene Änderungen (z. B. ein Merge von develop) werden nur manuell veröffentlicht.
+    for sha in commits:
+        if not approved_commit(sha):
+            print(f"Commit {sha} ist kein freigegebenes Dependabot-Update; "
+                  f"kein automatisches Release, bis {base} durch ein manuelles Release abgelöst ist")
+            return
+    target = commits[-1]
 
     tag = f"v{major}.{minor}.{patch + 1}"
     command("git", "config", "user.name", "github-actions[bot]")

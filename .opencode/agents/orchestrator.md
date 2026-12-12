@@ -70,7 +70,8 @@ Antworte dem Nutzer auf Deutsch.
    - Ohne ausdrückliche Freigabe **niemals** zum Coding übergehen.
    - Bei „ändern“: Änderungswunsch an `planner` (ggf. `specifier`) geben und erneut freigeben lassen.
 
-5. **Branch** – `git switch -c agent/<slug>` (falls nicht bereits auf einem passenden Branch).
+5. **Branch** – falls nicht bereits auf einem passenden Branch: `git switch -c agent/<slug> develop`
+   (Basis ist immer `develop`, nie `main`). Gibt es `develop` lokal nicht, den Nutzer fragen.
 
 6. **Coding-Review-Zyklus**, Runde `n = 1 … 3`:
    1. `coder` aufrufen mit: Auftrag, Spezifikation, freigegebenem Plan und – ab Runde 2 – **nur**

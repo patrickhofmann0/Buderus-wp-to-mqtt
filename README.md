@@ -314,7 +314,7 @@ Unter `.opencode/` liegt ein Entwicklungsablauf mit getrennten Agenten:
 
 Teure Modelle nur dort, wo wenige Aufrufe viel bewirken (Plan, Review); der Reviewer stammt bewusst aus einer anderen Modellfamilie als der Coder. Modelle ändern: Zeile `model:` in `.opencode/agents/<agent>.md`.
 
-Ablauf: Spezifikation (mit Rückfragen) → Plan → **Freigabe durch dich** → Branch `agent/<slug>` → Coder, Prüfungen (`golangci-lint fmt`, `golangci-lint run`, `go test -race ./...`, `go build ./...`) und Reviewer im Wechsel, höchstens drei Runden → Commit ohne Push. Ist nach drei Runden noch ein `blocker` oder `major` offen, stoppt der Ablauf ohne Commit.
+Ablauf: Spezifikation (mit Rückfragen) → Plan → **Freigabe durch dich** → Branch `agent/<slug>` (von `develop`) → Coder, Prüfungen (`golangci-lint fmt`, `golangci-lint run`, `go test -race ./...`, `go build ./...`) und Reviewer im Wechsel, höchstens drei Runden → Commit ohne Push. Ist nach drei Runden noch ein `blocker` oder `major` offen, stoppt der Ablauf ohne Commit.
 
 Start:
 
@@ -341,41 +341,74 @@ docker compose -f docker-compose.dev.yml up -d --build
 
 ## Release & Deployment
 
-Der Workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) läuft bei jedem Push, jedem Versions-Tag und jedem Pull Request:
+### Branches
+
+| Branch | Inhalt | Änderungen über |
+|---|---|---|
+| `main` (Standard) | veröffentlichter Stand und Dependabot-Updates | Dependabot-PRs (Squash, Auto-Merge) und Release-PRs von `develop` (Merge-Commit) |
+| `develop` | laufende eigene Arbeit | PRs von Feature- und `agent/<slug>`-Branches |
+
+So wird eigene Arbeit nie mit einem automatischen Dependabot-Release vorzeitig veröffentlicht.
+
+Der Workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) läuft bei Pushes auf `main` und `develop`, bei Versions-Tags und bei Pull Requests:
 
 | Ereignis | Lint & Test | Image bauen & pushen | GitHub Release |
 |---|---|---|---|
 | Pull Request | ✔ | – | – |
-| Push auf einen Branch | ✔ | ✔ | – |
+| Push auf `main` oder `develop` | ✔ | ✔ | – |
 | Tag `vMAJOR.MINOR.PATCH` | ✔ | ✔ | ✔ |
 | Manuell gestarteter Workflow auf einem Versions-Tag | ✔ | ✔ | ✔ |
 
-Images werden für `linux/amd64` und `linux/arm64` gebaut und nach `ghcr.io/patrickhofmann0/buderus-wp-to-mqtt` gepusht.
+Images werden für `linux/amd64` und `linux/arm64` gebaut und nach `ghcr.io/patrickhofmann0/buderus-wp-to-mqtt` gepusht. Bei Pull Requests bricht ein neuer Push den laufenden Lauf ab.
 
 ### Automatische Dependabot-Releases
 
 Für automatisch freigegebene und gemergte Dependabot-Minor- und Patch-Updates
-erstellt der Workflow `dependabot-release.yml` das nächste stabile Patch-Tag.
-Mehrere inzwischen gemergte Updates können in einem Release zusammengefasst
-werden. Auch andere bereits enthaltene Änderungen werden dabei veröffentlicht.
-Der Workflow prüft alle 15 Minuten auf ausstehende Updates und setzt ein
-fehlgeschlagenes Release erneut fort; alternativ kann er manuell gestartet
-werden. GitHub kann geplante Läufe verzögern. Das Tag startet den Build über
-`workflow_dispatch`, da ein mit `GITHUB_TOKEN` gepushtes Tag keinen Push-Workflow
-auslöst.
+erstellt der Workflow `dependabot-release.yml` das nächste stabile Patch-Tag auf `main`.
+Mehrere inzwischen gemergte Updates werden in einem Release zusammengefasst.
+Ein automatisches Release gibt es **nur**, wenn seit dem letzten Versions-Tag
+ausschließlich freigegebene Dependabot-Merges auf `main` liegen. Enthält `main`
+etwas anderes (z. B. einen Merge von `develop` ohne Tag), wird nichts getaggt,
+bis ein manuelles Release erstellt ist.
+
+Der Workflow prüft alle 15 Minuten auf ausstehende Updates; alternativ kann er
+manuell gestartet werden. GitHub kann geplante Läufe verzögern. Das Tag startet
+den Build über `workflow_dispatch`, da ein mit `GITHUB_TOKEN` gepushtes Tag keinen
+Push-Workflow auslöst. Aus demselben Grund baut ein Dependabot-Merge kein neues
+`edge`-Image; das entsteht erst beim nächsten eigenen Push auf `main`.
+
+Schlägt der Build für ein automatisches Tag fehl, startet der Workflow ihn erneut,
+höchstens dreimal. Danach schlägt jeder Lauf von `dependabot-release.yml` mit
+einer Meldung fehl, bis das Problem gelöst ist:
+
+- Vorübergehende Störung (GHCR, Runner): `build.yml` manuell auf dem Tag starten
+  (*Actions → Build → Run workflow*, Tag auswählen). Mit dem Release ist der Lauf wieder grün.
+- Sonst: das Tag löschen (`git push origin :refs/tags/vX.Y.Z` und lokal `git tag -d vX.Y.Z`)
+  oder ein neueres Release erstellen.
 
 Versionsvergabe und Image-Veröffentlichung werden jeweils serialisiert.
 Nur das höchste stabile Versions-Tag aktualisiert die Image-Tags `latest`,
-Major und Minor sowie das neueste GitHub Release. Auto-Merge und die
-erforderlichen CI-Prüfungen für `main` müssen aktiviert sein.
+Major und Minor sowie das neueste GitHub Release.
 Für `dependabot-auto-merge.yml` muss eine Actions-Event-Policy
 `pull_request_target` erlauben. Die Ausnahme sollte auf diesen Workflow
 beschränkt sein; er darf keinen PR-Code ausführen. Der Release-Workflow
 benötigt diese Ausnahme nicht.
 
+### Einmalige Einrichtung in GitHub
+
+1. Branch `develop` von `main` anlegen: `git push origin main:refs/heads/develop`.
+2. Branch-Schutz (Ruleset) für `main` und `develop`: Pull Request erforderlich, Pflicht-Prüfungen `Lint & Test` und `Integrationstests`.
+3. Repository-Einstellungen: *Allow merge commits* (für Release-PRs), *Allow squash merging* (für Dependabot) und *Allow auto-merge* aktivieren.
+
 ### Release erstellen
 
+1. PR `main` → `develop` öffnen und als **Merge-Commit** mergen. So bekommt `develop` die Dependabot-Updates; Konflikte (meist `go.mod`/`go.sum`) werden hier gelöst und von der CI geprüft.
+2. PR `develop` → `main` öffnen und als **Merge-Commit** mergen (nicht Squash, sonst laufen die Branches auseinander).
+3. Tag auf `main` setzen und pushen:
+
 ```sh
+git switch main
+git pull
 git tag v0.1.0
 git push origin v0.1.0
 ```
@@ -387,16 +420,15 @@ Fortschritt: GitHub → *Actions*. Die Version wird ins Binary eingebaut und bei
 | Ereignis | Image-Tags |
 |---|---|
 | Push auf `main` (Commit `a1b2c3d`) | `main`, `edge`, `sha-a1b2c3d` |
-| Push auf `feature/xyz` | `feature-xyz`, `sha-a1b2c3d` |
+| Push auf `develop` | `develop`, `sha-a1b2c3d` |
 | Tag `v0.1.0` | `0.1.0`, `0.1`, `latest`, `sha-a1b2c3d` |
 | Tag `v1.2.3` | `1.2.3`, `1.2`, `1`, `latest`, `sha-…` |
 | Tag `v1.3.0-rc.1` | `1.3.0-rc.1`, `sha-…` (Pre-Release, `latest` bleibt unverändert) |
 
-- `latest` = letzte stabile Version, `edge` = neuester Stand von `main`.
+- `latest` = letzte stabile Version, `edge` = neuester Stand von `main`, `develop` = laufende Arbeit.
 - Bei `0.x`-Versionen wird kein Major-Tag (`0`) vergeben, da laut SemVer jede Minor-Version inkompatibel sein darf.
-- `/` im Branch-Namen wird zu `-`.
 
-Die Version auf dem Server wird über `IMAGE_TAG` in der `.env` festgelegt (Default `latest`). Zum Testen eines Standes z. B. `IMAGE_TAG=edge` oder `IMAGE_TAG=sha-a1b2c3d`.
+Die Version auf dem Server wird über `IMAGE_TAG` in der `.env` festgelegt (Default `latest`). Zum Testen eines Standes z. B. `IMAGE_TAG=develop` oder `IMAGE_TAG=sha-a1b2c3d`.
 
 ### Zugriff auf das private Image
 

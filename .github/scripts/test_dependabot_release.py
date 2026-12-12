@@ -81,23 +81,33 @@ class ReleaseTest(unittest.TestCase):
         dispatch.assert_called_once_with("v1.2.3")
 
     @patch.object(release, "dispatch")
+    @patch.object(release, "api_pages", return_value=[])
+    @patch.object(release, "command")
+    def test_retries_stop_after_max_attempts(self, command, api, dispatch):
+        failed = '{"headSha":"sha","status":"completed"}'
+        other = '{"headSha":"other","status":"completed"}'
+        command.side_effect = [release.MARKER, "sha", f"[{failed},{failed},{other}]"]
+        self.assertTrue(release.resume_release("v1.2.3"))
+        dispatch.assert_called_once_with("v1.2.3")
+        dispatch.reset_mock()
+        command.side_effect = [release.MARKER, "sha", f"[{failed},{failed},{failed}]"]
+        with self.assertRaises(RuntimeError):
+            release.resume_release("v1.2.3")
+        dispatch.assert_not_called()
+
+    @patch.object(release, "dispatch")
     @patch.object(release, "api_pages", return_value=[{"tag_name": "v1.2.3"}])
     @patch.object(release, "command", return_value=release.MARKER)
     def test_existing_release_is_not_restarted(self, command, api, dispatch):
         self.assertFalse(release.resume_release("v1.2.3"))
         dispatch.assert_not_called()
 
-    @patch.object(release, "dispatch")
-    @patch.object(release, "resume_release", return_value=False)
-    @patch.object(release, "api_pages")
-    @patch.object(release, "command")
-    @patch.object(release, "REPOSITORY", "owner/repo")
-    def test_multiple_merges_are_bundled_at_latest_approved_commit(self, command, api, resume, dispatch):
+    def run_main(self, command, api, commits):
         def commands(*args):
             if args[:3] == ("git", "tag", "--list"):
                 return "v1.0.1\nv1.1.0-rc.1"
             if args[:2] == ("git", "rev-list"):
-                return "first\nsecond\nunrelated"
+                return "\n".join(commits)
             return ""
 
         def pages(path):
@@ -106,23 +116,60 @@ class ReleaseTest(unittest.TestCase):
                 if sha == "unrelated":
                     return []
                 return [{
-                    "number": 1 if sha == "first" else 2,
-                    "user": {"login": "dependabot[bot]"},
+                    "number": commits.index(sha) + 1,
+                    "user": {"login": "patrick" if sha == "develop-merge" else "dependabot[bot]"},
                     "base": {"ref": "main"},
                     "head": {"sha": sha + "-head"},
                     "merged_at": "2026-01-01",
                     "merge_commit_sha": sha,
                 }]
-            head = "first-head" if "/1/" in path else "second-head"
+            head = commits[int(path.split("/issues/")[1].split("/")[0]) - 1] + "-head"
             return [{"user": {"login": "github-actions[bot]"},
                      "body": f"<!-- dependabot-auto-release:{head} -->"}]
 
         command.side_effect = commands
         api.side_effect = pages
         release.main()
+
+    @patch.object(release, "dispatch")
+    @patch.object(release, "resume_release", return_value=False)
+    @patch.object(release, "api_pages")
+    @patch.object(release, "command")
+    @patch.object(release, "REPOSITORY", "owner/repo")
+    def test_multiple_merges_are_bundled_at_latest_approved_commit(self, command, api, resume, dispatch):
+        self.run_main(command, api, ["first", "second"])
         command.assert_any_call("git", "tag", "-a", "v1.0.2", "second", "-m", release.MARKER)
         command.assert_any_call("git", "push", "origin", "refs/tags/v1.0.2")
         dispatch.assert_called_once_with("v1.0.2")
+
+    @patch.object(release, "dispatch")
+    @patch.object(release, "resume_release", return_value=False)
+    @patch.object(release, "api_pages")
+    @patch.object(release, "command")
+    @patch.object(release, "REPOSITORY", "owner/repo")
+    def test_foreign_commits_block_automatic_release(self, command, api, resume, dispatch):
+        for commits in (
+            ["unrelated", "first"],
+            ["first", "unrelated", "second"],
+            ["first", "unrelated"],
+            ["first", "develop-merge", "second"],
+        ):
+            with self.subTest(commits=commits):
+                command.reset_mock()
+                self.run_main(command, api, commits)
+                self.assertFalse(any(call.args[:2] == ("git", "tag") and len(call.args) > 2
+                                     and call.args[2] == "-a" for call in command.call_args_list))
+                dispatch.assert_not_called()
+
+    @patch.object(release, "dispatch")
+    @patch.object(release, "resume_release", return_value=False)
+    @patch.object(release, "api_pages")
+    @patch.object(release, "command")
+    @patch.object(release, "REPOSITORY", "owner/repo")
+    def test_no_new_commits_creates_no_tag(self, command, api, resume, dispatch):
+        self.run_main(command, api, [])
+        api.assert_not_called()
+        dispatch.assert_not_called()
 
     def test_creates_one_tag_for_two_merged_updates(self):
         with tempfile.TemporaryDirectory() as temp:

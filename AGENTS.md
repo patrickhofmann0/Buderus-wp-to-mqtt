@@ -28,3 +28,4 @@ Go service (`cmd/buderus2mqtt`) that polls a Buderus heat pump gateway's local R
 - The maintainer is a Java developer: existing comments sometimes explain Go idioms with Java comparisons; keep that style when it helps.
 - Keep README tables (config vars, MQTT topics, HA sensors) and `.env.example` in sync with code changes.
 - Version is injected via `-ldflags "-X main.version=..."`; releases are `vX.Y.Z` git tags (CI builds and pushes multi-arch images to GHCR).
+- Branches: eigene Arbeit über PRs nach `develop`; `main` enthält nur Veröffentlichtes und Dependabot-Updates (Auto-Release per `dependabot-release.yml` nur, wenn seit dem letzten Tag ausschließlich Dependabot-Merges auf `main` liegen). Release: PR `main`→`develop`, PR `develop`→`main` (jeweils Merge-Commit), Tag setzen – siehe README „Release erstellen“.
