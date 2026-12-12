@@ -1,0 +1,36 @@
+name: Dependabot Release
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+  schedule:
+    - cron: "2,17,32,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+  actions: write
+
+concurrency:
+  group: dependabot-release
+  queue: max
+
+jobs:
+  release:
+    if: >-
+      github.event_name != 'pull_request_target' ||
+      (github.event.pull_request.merged && github.event.pull_request.user.login == 'dependabot[bot]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Patch-Release erstellen oder fortsetzen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: python3 .github/scripts/dependabot-release.py

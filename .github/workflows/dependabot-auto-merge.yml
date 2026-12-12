@@ -18,10 +18,22 @@ jobs:
         uses: dependabot/fetch-metadata@v3
 
       - name: Auto-Merge für Minor- und Patch-Updates aktivieren
-        if: >-
-          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
-          steps.metadata.outputs.update-type == 'version-update:semver-patch'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPOSITORY: ${{ github.repository }}
+          DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+        run: |
+          jq -e 'type == "array"' <<< "$DEPENDENCIES" > /dev/null
+          if jq -e 'type == "array" and length > 0 and all(.[];
+            .updateType == "version-update:semver-minor" or
+            .updateType == "version-update:semver-patch"
+          )' <<< "$DEPENDENCIES" > /dev/null; then
+            gh api "repos/$REPOSITORY/issues/$PR_NUMBER/comments" \
+              --method POST -f body="<!-- dependabot-auto-release:$HEAD_SHA -->" > /dev/null
+            gh pr merge --auto --squash "$PR_URL"
+          else
+            echo "Mindestens ein Update benötigt eine manuelle Prüfung."
+          fi
