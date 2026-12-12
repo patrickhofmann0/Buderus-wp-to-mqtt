@@ -371,7 +371,7 @@ ausschließlich freigegebene Dependabot-Merges auf `main` liegen. Enthält `main
 etwas anderes (z. B. einen Merge von `develop` ohne Tag), wird nichts getaggt,
 bis ein manuelles Release erstellt ist.
 
-Der Workflow prüft alle 15 Minuten auf ausstehende Updates; alternativ kann er
+Der Workflow prüft stündlich auf ausstehende Updates; alternativ kann er
 manuell gestartet werden. GitHub kann geplante Läufe verzögern. Das Tag startet
 den Build über `workflow_dispatch`, da ein mit `GITHUB_TOKEN` gepushtes Tag keinen
 Push-Workflow auslöst. Aus demselben Grund baut ein Dependabot-Merge kein neues

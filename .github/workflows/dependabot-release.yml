@@ -2,7 +2,7 @@ name: Dependabot Release
 
 on:
   schedule:
-    - cron: "2,17,32,47 * * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
