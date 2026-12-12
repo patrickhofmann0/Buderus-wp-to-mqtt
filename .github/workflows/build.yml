@@ -5,6 +5,7 @@ on:
     branches: ["**"]
     tags: ["v*.*.*"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -31,6 +32,9 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+      - name: Release-Automatik testen
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+
   integration:
     name: Integrationstests
     runs-on: ubuntu-latest
@@ -43,11 +47,14 @@ jobs:
   docker:
     name: Build & Push Image
     needs: [test, integration]
-    # Pull Requests: nur Lint & Test, kein Image.
-    if: github.event_name == 'push'
+    # Manuelle Builds veröffentlichen nur bei Versions-Tags ein Image.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
+    concurrency:
+      group: image-veroeffentlichung
+      queue: max
     permissions:
-      contents: read
+      contents: write
       packages: write
     outputs:
       version: ${{ steps.meta.outputs.version }}
@@ -62,17 +69,33 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Aktuelles stabiles Versions-Tag ermitteln
+        id: current
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          latest=$(git ls-remote --tags --refs origin |
+            awk '{print $2}' | sed 's@^refs/tags/@@' |
+            grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' |
+            sort -V | tail -n 1) || exit 1
+          if [[ "$REF_TYPE" == tag && "$REF_NAME" == "$latest" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE_NAME }}
-          # latest wird nur für stabile Versions-Tags gesetzt (nicht für Branches oder v1.0.0-rc.1).
           flavor: |
-            latest=auto
+            latest=false
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ steps.current.outputs.current == 'true' }}
+            type=semver,pattern={{major}},enable=${{ steps.current.outputs.current == 'true' && !startsWith(github.ref, 'refs/tags/v0.') }}
+            type=raw,value=latest,enable=${{ steps.current.outputs.current == 'true' }}
             type=ref,event=branch
             type=edge,branch=main
             type=sha,prefix=sha-,format=short
@@ -101,21 +124,15 @@ jobs:
           provenance: true
           sbom: true
 
-  release:
-    name: GitHub Release
-    needs: docker
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
       - uses: softprops/action-gh-release@v3
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ steps.current.outputs.current == 'true' }}
           body: |
             ## Docker-Image
 
             ```sh
-            docker pull ${{ env.IMAGE_NAME }}:${{ needs.docker.outputs.version }}
+            docker pull ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}
             ```
