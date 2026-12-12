@@ -365,7 +365,12 @@ Alle Actions sind per Commit-SHA gepinnt (`uses: owner/action@<sha> # vX.Y.Z`); 
 
 ### Dependabot
 
-[`.github/dependabot.yml`](.github/dependabot.yml) prüft wöchentlich Go-Module, GitHub Actions, die Basis-Images aller Dockerfiles (Service, Devcontainer, `integration/`) und die Compose-Dateien. Das Playwright-Image in `integration/browser/Dockerfile` und `@playwright/test` in `integration/browser/package.json` müssen dieselbe Version haben und kommen deshalb gemeinsam in einem PR (`multi-ecosystem-groups`). Wird dieser PR nicht automatisch gemergt, bitte manuell prüfen und mergen. Die golangci-lint-Version (`version:` in `build.yml`) kann Dependabot nicht aktualisieren; sie wird von Hand gepflegt.
+[`.github/dependabot.yml`](.github/dependabot.yml) prüft wöchentlich. Zusammengehörige Updates kommen jeweils in einem PR (`multi-ecosystem-groups`):
+
+- **`go`**: Go-Module sowie alle Go-Basis-Images (`golang` im Service und in `integration/`, `devcontainers/go`; `distroless` aus denselben Dockerfiles).
+- **`playwright`**: Playwright-Image in `integration/browser/Dockerfile` und `@playwright/test` in `integration/browser/package.json`, die dieselbe Version haben müssen.
+
+Compose-Images (z. B. Mosquitto) und GitHub Actions kommen weiterhin getrennt. Enthält ein Sammel-PR ein Major-Update oder kann der Auto-Merge ihn nicht auswerten, bitte manuell prüfen und mergen. Die `go`-Version in `go.mod` und die golangci-lint-Version (`version:` in `build.yml`) aktualisiert Dependabot nicht; sie werden von Hand gepflegt.
 
 ### Automatische Dependabot-Releases
 

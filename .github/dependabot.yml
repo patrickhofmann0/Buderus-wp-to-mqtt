@@ -1,8 +1,14 @@
 version: 2
 
-# Playwright-Image und @playwright/test müssen dieselbe Version haben,
-# daher kommen beide Updates gemeinsam in einem PR.
+# Updates, die zusammengehören, kommen jeweils in einem gemeinsamen PR.
 multi-ecosystem-groups:
+  # Go-Module und alle Go-Images (Service, Devcontainer, Integrationstest-Werkzeuge)
+  go:
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "deps"
+  # Playwright-Image und @playwright/test müssen dieselbe Version haben
   playwright:
     schedule:
       interval: "weekly"
@@ -13,28 +19,17 @@ updates:
   # Go-Module (go.mod/go.sum)
   - package-ecosystem: "gomod"
     directory: "/"
-    schedule:
-      interval: "weekly"
-    groups:
-      go-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
-    commit-message:
-      prefix: "deps"
+    patterns: ["*"]
+    multi-ecosystem-group: "go"
 
-  # Basis-Images im Dockerfile des Service, des Devcontainers und der Integrationstest-Werkzeuge
+  # golang bzw. devcontainers/go; distroless steht in denselben Dockerfiles und kommt mit
   - package-ecosystem: "docker"
     directories:
       - "/"
       - "/.devcontainer"
       - "/integration"
-    schedule:
-      interval: "weekly"
-    commit-message:
-      prefix: "deps"
+    patterns: ["*"]
+    multi-ecosystem-group: "go"
 
   # Browser-Test der Integrationstests (Playwright-Image und npm-Paket)
   - package-ecosystem: "docker"
