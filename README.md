@@ -361,6 +361,12 @@ Der Workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) läuft
 
 Images werden für `linux/amd64` und `linux/arm64` gebaut und nach `ghcr.io/patrickhofmann0/buderus-wp-to-mqtt` gepusht. Bei Pull Requests bricht ein neuer Push den laufenden Lauf ab.
 
+Alle Actions sind per Commit-SHA gepinnt (`uses: owner/action@<sha> # vX.Y.Z`); Dependabot aktualisiert SHA und Versionskommentar gemeinsam. Neue Actions bitte ebenso einbinden.
+
+### Dependabot
+
+[`.github/dependabot.yml`](.github/dependabot.yml) prüft wöchentlich Go-Module, GitHub Actions, die Basis-Images aller Dockerfiles (Service, Devcontainer, `integration/`) und die Compose-Dateien. Das Playwright-Image in `integration/browser/Dockerfile` und `@playwright/test` in `integration/browser/package.json` müssen dieselbe Version haben und kommen deshalb gemeinsam in einem PR (`multi-ecosystem-groups`). Wird dieser PR nicht automatisch gemergt, bitte manuell prüfen und mergen. Die golangci-lint-Version (`version:` in `build.yml`) kann Dependabot nicht aktualisieren; sie wird von Hand gepflegt.
+
 ### Automatische Dependabot-Releases
 
 Für automatisch freigegebene und gemergte Dependabot-Minor- und Patch-Updates
