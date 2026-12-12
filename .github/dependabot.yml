@@ -3,13 +3,7 @@ version: 2
 # Updates, die zusammengehören, kommen jeweils in einem gemeinsamen PR.
 multi-ecosystem-groups:
   # Go-Module und alle Go-Images (Service, Devcontainer, Integrationstest-Werkzeuge)
-  go:
-    schedule:
-      interval: "weekly"
-    commit-message:
-      prefix: "deps"
-  # Playwright-Image und @playwright/test müssen dieselbe Version haben
-  playwright:
+  golang:
     schedule:
       interval: "weekly"
     commit-message:
@@ -20,7 +14,7 @@ updates:
   - package-ecosystem: "gomod"
     directory: "/"
     patterns: ["*"]
-    multi-ecosystem-group: "go"
+    multi-ecosystem-group: "golang"
 
   # golang bzw. devcontainers/go; distroless steht in denselben Dockerfiles und kommt mit
   - package-ecosystem: "docker"
@@ -29,18 +23,24 @@ updates:
       - "/.devcontainer"
       - "/integration"
     patterns: ["*"]
-    multi-ecosystem-group: "go"
+    multi-ecosystem-group: "golang"
 
-  # Browser-Test der Integrationstests (Playwright-Image und npm-Paket)
+  # Browser-Test der Integrationstests: Node-Basis-Image. Der Browser wird beim Build
+  # passend zu @playwright/test installiert, daher gibt es keine zweite Playwright-Version.
   - package-ecosystem: "docker"
     directory: "/integration/browser"
-    patterns: ["*"]
-    multi-ecosystem-group: "playwright"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "deps"
 
+  # @playwright/test für den Browser-Test
   - package-ecosystem: "npm"
     directory: "/integration/browser"
-    patterns: ["*"]
-    multi-ecosystem-group: "playwright"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "deps"
 
   # Images in den Compose-Dateien (z. B. Mosquitto)
   - package-ecosystem: "docker-compose"

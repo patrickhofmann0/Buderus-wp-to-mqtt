@@ -365,12 +365,11 @@ Alle Actions sind per Commit-SHA gepinnt (`uses: owner/action@<sha> # vX.Y.Z`); 
 
 ### Dependabot
 
-[`.github/dependabot.yml`](.github/dependabot.yml) prüft wöchentlich. Zusammengehörige Updates kommen jeweils in einem PR (`multi-ecosystem-groups`):
+[`.github/dependabot.yml`](.github/dependabot.yml) prüft wöchentlich. Go-Module und alle Go-Basis-Images (`golang` im Service und in `integration/`, `devcontainers/go`; `distroless` aus denselben Dockerfiles) kommen gemeinsam in einem PR (Gruppe `golang`, `multi-ecosystem-groups`).
 
-- **`go`**: Go-Module sowie alle Go-Basis-Images (`golang` im Service und in `integration/`, `devcontainers/go`; `distroless` aus denselben Dockerfiles).
-- **`playwright`**: Playwright-Image in `integration/browser/Dockerfile` und `@playwright/test` in `integration/browser/package.json`, die dieselbe Version haben müssen.
+Für den Browser-Test (`integration/browser`) kommen `@playwright/test` (npm) und das Node-Basis-Image getrennt. Der Browser wird beim Bauen passend zur Version im `package-lock.json` installiert (`npx playwright install`); eine zweite Playwright-Version, die abweichen könnte, gibt es nicht.
 
-Compose-Images (z. B. Mosquitto) und GitHub Actions kommen weiterhin getrennt. Enthält ein Sammel-PR ein Major-Update oder kann der Auto-Merge ihn nicht auswerten, bitte manuell prüfen und mergen. Die `go`-Version in `go.mod` und die golangci-lint-Version (`version:` in `build.yml`) aktualisiert Dependabot nicht; sie werden von Hand gepflegt.
+Compose-Images (z. B. Mosquitto) und GitHub Actions kommen ebenfalls getrennt. Enthält ein Sammel-PR ein Major-Update oder kann der Auto-Merge ihn nicht auswerten, bitte manuell prüfen und mergen. Die `go`-Version in `go.mod` und die golangci-lint-Version (`version:` in `build.yml`) aktualisiert Dependabot nicht; sie werden von Hand gepflegt.
 
 ### Automatische Dependabot-Releases
 
