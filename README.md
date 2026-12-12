@@ -358,15 +358,20 @@ Für automatisch freigegebene und gemergte Dependabot-Minor- und Patch-Updates
 erstellt der Workflow `dependabot-release.yml` das nächste stabile Patch-Tag.
 Mehrere inzwischen gemergte Updates können in einem Release zusammengefasst
 werden. Auch andere bereits enthaltene Änderungen werden dabei veröffentlicht.
-Der Workflow prüft zusätzlich alle 15 Minuten auf ausstehende Updates und
-setzt ein fehlgeschlagenes Release erneut fort. GitHub kann geplante Läufe
-verzögern. Das Tag startet den Build über `workflow_dispatch`, da ein mit
-`GITHUB_TOKEN` gepushtes Tag keinen Push-Workflow auslöst.
+Der Workflow prüft alle 15 Minuten auf ausstehende Updates und setzt ein
+fehlgeschlagenes Release erneut fort; alternativ kann er manuell gestartet
+werden. GitHub kann geplante Läufe verzögern. Das Tag startet den Build über
+`workflow_dispatch`, da ein mit `GITHUB_TOKEN` gepushtes Tag keinen Push-Workflow
+auslöst.
 
 Versionsvergabe und Image-Veröffentlichung werden jeweils serialisiert.
 Nur das höchste stabile Versions-Tag aktualisiert die Image-Tags `latest`,
 Major und Minor sowie das neueste GitHub Release. Auto-Merge und die
 erforderlichen CI-Prüfungen für `main` müssen aktiviert sein.
+Für `dependabot-auto-merge.yml` muss eine Actions-Event-Policy
+`pull_request_target` erlauben. Die Ausnahme sollte auf diesen Workflow
+beschränkt sein; er darf keinen PR-Code ausführen. Der Release-Workflow
+benötigt diese Ausnahme nicht.
 
 ### Release erstellen
 
