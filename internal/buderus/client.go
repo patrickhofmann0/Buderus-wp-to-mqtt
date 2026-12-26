@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -110,6 +111,17 @@ func (c *Client) FetchString(ctx context.Context, path string) (StringResponse, 
 // HeatingCircuitPath erzeugt einen API-Pfad für einen Heizkreis.
 func HeatingCircuitPath(heatingCircuit, resource string) string {
 	return fmt.Sprintf("/heatingCircuits/%s/%s", heatingCircuit, resource)
+}
+
+// FlowTemperatureSignalPath liefert das Signal mit der gemessenen Vorlauftemperatur eines
+// Heizkreises. Das Gateway stellt es nur für Heizkreise mit Mischermodul bereit.
+func FlowTemperatureSignalPath(heatingCircuit string) string {
+	return fmt.Sprintf("/signals/%sMOD.FlowTemp", strings.ToUpper(heatingCircuit))
+}
+
+// FlowSetpointSignalPath liefert das Signal mit dem Vorlauf-Sollwert eines Heizkreises.
+func FlowSetpointSignalPath(heatingCircuit string) string {
+	return fmt.Sprintf("/signals/SC.%s.FlowTempSetp", strings.ToUpper(heatingCircuit))
 }
 
 // DHWCircuitPath erzeugt einen API-Pfad für einen Warmwasserkreis.

@@ -47,6 +47,9 @@ type HeatingCircuit struct {
 	Key      string
 	Label    string
 	HasMixer bool
+	// HasFlowTemp und HasFlowSetpoint: Signale für Vorlauf-Ist und -Soll sind vorhanden.
+	HasFlowTemp     bool
+	HasFlowSetpoint bool
 }
 
 // DefaultCircuits sind die aktuell unterstützten Energiezähler.
@@ -61,8 +64,8 @@ var DefaultHeatingCircuits = []HeatingCircuit{
 	{Key: "hc2", Label: "Heizkreis 2"},
 }
 
-// DetectHeatingCircuits erkennt beim Start, welche Heizkreise einen Mischer haben.
-// Bei 404 wird der Mischer ausgelassen; bei anderen Fehlern wird vorsichtshalber weiter abgefragt.
+// DetectHeatingCircuits erkennt beim Start, welche Heizkreise einen Mischer und Vorlaufsignale haben.
+// Bei 404 wird der Wert ausgelassen; bei anderen Fehlern wird vorsichtshalber weiter abgefragt.
 func DetectHeatingCircuits(ctx context.Context, fetcher Fetcher, logger *slog.Logger) []HeatingCircuit {
 	circuits := append([]HeatingCircuit(nil), DefaultHeatingCircuits...)
 	for i := range circuits {
@@ -78,6 +81,9 @@ func DetectHeatingCircuits(ctx context.Context, fetcher Fetcher, logger *slog.Lo
 			circuits[i].HasMixer = true
 			logger.Warn("mixer detection failed; assuming mixer is present", "heatingCircuit", circuits[i].Key, "error", err)
 		}
+		key := circuits[i].Key
+		circuits[i].HasFlowTemp = detectEndpoint(ctx, fetcher, logger, "flow temperature", key, buderus.FlowTemperatureSignalPath(key))
+		circuits[i].HasFlowSetpoint = detectEndpoint(ctx, fetcher, logger, "flow setpoint", key, buderus.FlowSetpointSignalPath(key))
 	}
 	return circuits
 }
@@ -98,22 +104,22 @@ const (
 // Bei 404 wird der Wert ausgelassen; bei anderen Fehlern wird er vorsichtshalber weiter abgefragt.
 func DetectVolumeFlows(ctx context.Context, fetcher Fetcher, logger *slog.Logger) VolumeFlows {
 	return VolumeFlows{
-		Heating: detectEndpoint(ctx, fetcher, logger, "heating", buderus.PathHeatingVolumeFlow),
-		DHW:     detectEndpoint(ctx, fetcher, logger, "dhw", buderus.PathDHWVolumeFlow),
+		Heating: detectEndpoint(ctx, fetcher, logger, "volume flow", "heating", buderus.PathHeatingVolumeFlow),
+		DHW:     detectEndpoint(ctx, fetcher, logger, "volume flow", "dhw", buderus.PathDHWVolumeFlow),
 	}
 }
 
-func detectEndpoint(ctx context.Context, fetcher Fetcher, logger *slog.Logger, key, path string) bool {
+func detectEndpoint(ctx context.Context, fetcher Fetcher, logger *slog.Logger, value, circuit, path string) bool {
 	_, err := fetcher.FetchValue(ctx, path)
 	switch {
 	case err == nil:
-		logger.Info("volume flow detected", "circuit", key)
+		logger.Info(value+" detected", "circuit", circuit)
 		return true
 	case errors.Is(err, buderus.ErrNotFound):
-		logger.Info("volume flow not available", "circuit", key)
+		logger.Info(value+" not available", "circuit", circuit)
 		return false
 	default:
-		logger.Warn("volume flow detection failed; assuming it is present", "circuit", key, "error", err)
+		logger.Warn(value+" detection failed; assuming it is present", "circuit", circuit, "error", err)
 		return true
 	}
 }
@@ -329,6 +335,9 @@ type HeatingCircuitPayload struct {
 	SummerWinterMode string   `json:"summerWinterMode,omitempty"`
 	RoomSetpoint     *float64 `json:"roomSetpoint,omitempty"`
 	MixerPosition    *float64 `json:"mixerPosition,omitempty"`
+	// Vorlauf-Ist und -Soll in °C.
+	FlowTemperature         *float64 `json:"flowTemperature,omitempty"`
+	FlowTemperatureSetpoint *float64 `json:"flowTemperatureSetpoint,omitempty"`
 }
 
 func (p *Poller) pollHeatingCircuit(ctx context.Context, circuit HeatingCircuit) error {
@@ -368,7 +377,14 @@ func (p *Poller) pollHeatingCircuit(ctx context.Context, circuit HeatingCircuit)
 		}
 	}
 
-	if state.SummerWinterMode == "" && state.RoomSetpoint == nil && state.MixerPosition == nil {
+	if circuit.HasFlowTemp {
+		state.FlowTemperature = p.fetchTemperature(ctx, buderus.FlowTemperatureSignalPath(circuit.Key))
+	}
+	if circuit.HasFlowSetpoint {
+		state.FlowTemperatureSetpoint = p.fetchFlowSetpoint(ctx, buderus.FlowSetpointSignalPath(circuit.Key))
+	}
+
+	if state == (HeatingCircuitPayload{}) {
 		return nil
 	}
 
@@ -429,6 +445,28 @@ func (p *Poller) fetchTemperature(ctx context.Context, path string) *float64 {
 	}
 	if *resp.Value < minPlausibleTemperature || *resp.Value > maxPlausibleTemperature {
 		p.logger.Warn("temperature outside plausible range", "path", path, "value", *resp.Value, "minimum", minPlausibleTemperature, "maximum", maxPlausibleTemperature)
+		return nil
+	}
+	return resp.Value
+}
+
+// fetchFlowSetpoint liefert den Vorlauf-Sollwert. Das Gateway markiert "kein Bedarf" im state
+// (OFF_HEAT = 0, OFF_COOL = 90); das ist im Betrieb normal und wird deshalb nur auf Debug geloggt.
+func (p *Poller) fetchFlowSetpoint(ctx context.Context, path string) *float64 {
+	resp, err := p.fetcher.FetchValue(ctx, path)
+	if err != nil {
+		p.logger.Error("flow setpoint fetch failed", "path", path, "error", err)
+		return nil
+	}
+	if state := resp.SensorFaultState(); state != "" {
+		p.logger.Debug("no flow setpoint", "path", path, "state", state, "value", *resp.Value)
+		return nil
+	}
+	if resp.Value == nil {
+		return nil
+	}
+	if *resp.Value < minPlausibleTemperature || *resp.Value > maxPlausibleTemperature {
+		p.logger.Warn("flow setpoint outside plausible range", "path", path, "value", *resp.Value)
 		return nil
 	}
 	return resp.Value
@@ -775,6 +813,28 @@ func Sensors(topicPrefix string, circuits []Circuit, heatingCircuits []HeatingCi
 				StateClass: "measurement",
 				Icon:       "mdi:valve",
 				SubDevice:  &mqtt.SubDevice{Key: circuit.Key, Name: circuit.Label},
+			})
+		}
+		for _, flow := range []struct {
+			present                      bool
+			keySuffix, name, field, icon string
+		}{
+			{circuit.HasFlowTemp, "_flow_temperature", "Vorlauftemperatur", "flowTemperature", "mdi:thermometer-water"},
+			{circuit.HasFlowSetpoint, "_flow_setpoint", "Vorlauf-Solltemperatur", "flowTemperatureSetpoint", "mdi:thermometer-chevron-up"},
+		} {
+			if !flow.present {
+				continue
+			}
+			sensors = append(sensors, mqtt.Sensor{
+				Key:         circuit.Key + flow.keySuffix,
+				Name:        flow.name,
+				StateTopic:  topicPrefix + "/" + circuit.Key,
+				JSONField:   flow.field,
+				Unit:        "°C",
+				DeviceClass: "temperature",
+				StateClass:  "measurement",
+				Icon:        flow.icon,
+				SubDevice:   &mqtt.SubDevice{Key: circuit.Key, Name: circuit.Label},
 			})
 		}
 	}

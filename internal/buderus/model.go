@@ -70,12 +70,32 @@ func (v CounterValues) Get(key string) *float64 {
 
 // ValueResponse ist die Antwort eines Endpunkts, der einen einzelnen Messwert liefert.
 type ValueResponse struct {
-	ID            string               `json:"id"`
-	Type          string               `json:"type"`
-	Value         *float64             `json:"value"`
-	Unit          string               `json:"unit"`
-	UnitOfMeasure string               `json:"unitOfMeasure"`
-	State         []map[string]float64 `json:"state"`
+	ID            string       `json:"id"`
+	Type          string       `json:"type"`
+	Value         *float64     `json:"value"`
+	Unit          string       `json:"unit"`
+	UnitOfMeasure string       `json:"unitOfMeasure"`
+	State         SensorStates `json:"state"`
+}
+
+// SensorStates ordnet Zustandsnamen den Werten zu, die keine Messwerte sind.
+type SensorStates []map[string]float64
+
+// UnmarshalJSON akzeptiert beide Formate des Gateways: die REST-Endpunkte liefern
+// eine Liste ([{"open":-32768}]), die Signale unter /signals ein Objekt ({"NA_OPEN":-3276.8}).
+func (s *SensorStates) UnmarshalJSON(data []byte) error {
+	var list []map[string]float64
+	if err := json.Unmarshal(data, &list); err == nil {
+		*s = list
+		return nil
+	}
+
+	var object map[string]float64
+	if err := json.Unmarshal(data, &object); err != nil {
+		return fmt.Errorf("decode sensor states: %w", err)
+	}
+	*s = SensorStates{object}
+	return nil
 }
 
 // StringResponse ist die Antwort eines Endpunkts, der einen Textwert liefert.

@@ -441,3 +441,18 @@ func TestEmonValuesInvalidJSON(t *testing.T) {
 		t.Fatal("expected error for non-array values")
 	}
 }
+
+func TestSensorStatesAcceptsListAndObject(t *testing.T) {
+	for _, body := range []string{
+		`{"value":-3276.8,"state":[{"NA_OPEN":-3276.8}]}`,
+		`{"value":-3276.8,"state":{"NA_SHORT":3276.7,"NA_OPEN":-3276.8}}`,
+	} {
+		var resp ValueResponse
+		if err := json.Unmarshal([]byte(body), &resp); err != nil {
+			t.Fatalf("Unmarshal(%s) error = %v", body, err)
+		}
+		if got := resp.SensorFaultState(); got != "NA_OPEN" {
+			t.Errorf("SensorFaultState() = %q for %s, want NA_OPEN", got, body)
+		}
+	}
+}
