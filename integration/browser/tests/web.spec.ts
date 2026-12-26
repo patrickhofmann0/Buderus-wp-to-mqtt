@@ -48,6 +48,8 @@ test("Weboberfläche zeigt die veröffentlichten Werte und Status", async ({ pag
   await expect(circuits.nth(0).locator(".hc-title")).toHaveText("Heizkreis 1");
   await expect(circuits.nth(0).locator("[data-mode]")).toHaveText("Winter");
   await expect(circuits.nth(0).locator('[data-field="hc1.mixerPosition"]')).toHaveText("42");
+  await expect(circuits.nth(0).locator('[data-field="hc1.flowTemperature"]')).toHaveText("27,4");
+  await expect(circuits.nth(0).locator('[data-field="hc1.flowTemperatureSetpoint"]')).toHaveText("30,0");
   await expect(circuits.nth(1).locator(".hc-title")).toHaveText("Heizkreis 2");
   await expect(circuits.nth(1).locator("[data-mode]")).toHaveText("Sommer");
   await expect(circuits.nth(1).locator("[data-ring]")).toHaveCount(0);

@@ -302,6 +302,66 @@ func TestDetectHeatingCircuitsAssumesMixerOnOtherErrors(t *testing.T) {
 	}
 }
 
+func TestHeatingCircuitFlowTemperatures(t *testing.T) {
+	tempPath := buderus.FlowTemperatureSignalPath("hc2")
+	setpointPath := buderus.FlowSetpointSignalPath("hc2")
+	tempStates := buderus.SensorStates{{"NA_SHORT": 3276.7, "NA_OPEN": -3276.8}}
+	setpointStates := buderus.SensorStates{{"OFF_COOL": 90, "OFF_HEAT": 0}}
+	tests := []struct {
+		name           string
+		temp, setpoint float64
+		want           string // leer = nicht veröffentlicht
+	}{
+		{"beide gültig", 27.4, 26, `{"flowTemperature":27.4,"flowTemperatureSetpoint":26}`},
+		{"Heizen aus", 27.4, 0, `{"flowTemperature":27.4}`},
+		{"Kühlen aus", 27.4, 90, `{"flowTemperature":27.4}`},
+		{"Fühler offen", -3276.8, 26, `{"flowTemperatureSetpoint":26}`},
+		{"nichts gültig", 3276.7, 0, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fetcher := &fakeFetcher{values: map[string]buderus.ValueResponse{
+				tempPath:     {Value: ptr(tt.temp), State: tempStates},
+				setpointPath: {Value: ptr(tt.setpoint), State: setpointStates},
+			}}
+			publisher := &fakePublisher{published: map[string]string{}, retained: map[string]bool{}}
+			poller := NewPoller(fetcher, publisher, "buderus/wp", nil, nil, discardLogger())
+			circuit := HeatingCircuit{Key: "hc2", HasFlowTemp: true, HasFlowSetpoint: true}
+			if err := poller.pollHeatingCircuit(context.Background(), circuit); err != nil {
+				t.Fatalf("pollHeatingCircuit() error = %v", err)
+			}
+			if got := publisher.published["buderus/wp/hc2"]; got != tt.want {
+				t.Errorf("state = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDetectHeatingCircuitsFlowSignals(t *testing.T) {
+	fetcher := &fakeFetcher{errs: map[string]error{buderus.FlowTemperatureSignalPath("hc1"): buderus.ErrNotFound}}
+
+	circuits := DetectHeatingCircuits(context.Background(), fetcher, discardLogger())
+	if circuits[0].HasFlowTemp || !circuits[0].HasFlowSetpoint {
+		t.Errorf("hc1 detection = %+v, want setpoint only", circuits[0])
+	}
+	if !circuits[1].HasFlowTemp || !circuits[1].HasFlowSetpoint {
+		t.Errorf("hc2 detection = %+v, want both flow signals", circuits[1])
+	}
+
+	keys := map[string]bool{}
+	for _, s := range Sensors("buderus/wp", nil, circuits, VolumeFlows{}) {
+		keys[s.Key] = true
+	}
+	for key, want := range map[string]bool{
+		"hc1_flow_temperature": false, "hc1_flow_setpoint": true,
+		"hc2_flow_temperature": true, "hc2_flow_setpoint": true,
+	} {
+		if keys[key] != want {
+			t.Errorf("sensor %q present = %t, want %t", key, keys[key], want)
+		}
+	}
+}
+
 func TestPowerFetchErrorDoesNotStopEnergyPublishing(t *testing.T) {
 	fetcher := &fakeFetcher{
 		responses: map[string]buderus.EmonResponse{

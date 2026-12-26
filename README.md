@@ -22,6 +22,8 @@ Aktuell werden abgefragt:
 | HK1 Raumsollwert | `/heatingCircuits/hc1/currentRoomSetpoint` | eingestellte Raumtemperatur (°C) |
 | HK2 Raumsollwert | `/heatingCircuits/hc2/currentRoomSetpoint` | eingestellte Raumtemperatur (°C) |
 | Mischerstellung | `/heatingCircuits/{hc}/mixerPosition` | Mischerposition in % (nur Heizkreise mit Mischer) |
+| Vorlauf je Heizkreis | `/signals/HC<n>MOD.FlowTemp` | gemessene Vorlauftemperatur (°C), nur Heizkreise mit Mischermodul |
+| Vorlauf-Soll je Heizkreis | `/signals/SC.HC<n>.FlowTempSetp` | Vorlauf-Sollwert (°C) |
 | Volumenstrom Heizung | `/heatSources/hs1/pumpVolumeFlow` | Volumenstrom der Heizung (l/min, vom Gateway in l/h geliefert und umgerechnet) |
 | Volumenstrom Warmwasser | `/dhwCircuits/dhw1/volumeFlow` | Volumenstrom des Warmwassers (l/min) |
 | Systemdruck | `/heatSources/systemPressure` | Systemdruck der Anlage (bar) |
@@ -112,8 +114,8 @@ Beispiel mit `MQTT_TOPIC_PREFIX=buderus/wp`:
 | `buderus/wp/maintenance` | `{"startsHeating":737,"startsDhw":194,"startsCooling":0,"startsTotal":931,"workingTimeHeating":19515812,"workingTimeDhw":1135643,"workingTimeCooling":0,"workingTimeTotal":20651456}` | ja |
 | `buderus/wp/flow` | `{"heating":18.9,"dhw":12}` | ja |
 | `buderus/wp/pressure` | `{"system":1.7}` | ja |
-| `buderus/wp/hc1` | `{"summerWinterMode":"Winter","roomSetpoint":21}` | ja |
-| `buderus/wp/hc2` | `{"summerWinterMode":"Sommer","mixerPosition":49}` (Heizkreis aus; Mischer vorhanden) | ja |
+| `buderus/wp/hc1` | `{"summerWinterMode":"Winter","roomSetpoint":21,"flowTemperatureSetpoint":30}` | ja |
+| `buderus/wp/hc2` | `{"summerWinterMode":"Sommer","mixerPosition":49,"flowTemperature":27.4}` (Heizkreis aus; Mischer vorhanden) | ja |
 
 | Feld | Bedeutung |
 |---|---|
@@ -140,6 +142,8 @@ Beispiel mit `MQTT_TOPIC_PREFIX=buderus/wp`:
 | `summerWinterMode` | Heizkreisbetrieb: `Winter`, `Sommer` oder `Kühlen` |
 | `roomSetpoint` | Eingestellte Raumtemperatur in °C; bei ausgeschaltetem Heizkreis (`off`) weggelassen |
 | `mixerPosition` | Stellung des Heizkreismischers in %; nur vorhanden, wenn der Heizkreis einen Mischer hat |
+| `flowTemperature` | Gemessene Vorlauftemperatur des Heizkreises in °C; bei Fühlerfehler oder unplausiblem Wert weggelassen |
+| `flowTemperatureSetpoint` | Vorlauf-Sollwert des Heizkreises in °C; ohne Heiz-/Kühlbedarf (`OFF_HEAT` = 0, `OFF_COOL` = 90) weggelassen |
 | `heating` | Volumenstrom der Heizung in l/min (Gateway liefert l/h, umgerechnet und auf 2 Nachkommastellen gerundet); bei Sonderwert `lowflow` (65535) weggelassen |
 | `dhw` | Volumenstrom des Warmwassers in l/min; bei Sensorfehler (`open`/`short`) weggelassen |
 | `system` | Systemdruck in bar (Topic `buderus/wp/pressure`); bei `invalid`, unerwarteter Einheit oder unplausiblem Wert (nicht im Bereich über 0 bis 10 bar) weggelassen |
@@ -176,6 +180,8 @@ Bei `MQTT_DISCOVERY_ENABLED=true` werden beim Start pro Bereich (`heating`, `dhw
 | `hc1_room_setpoint` | Raumsollwert (°C) |
 | `hc2_room_setpoint` | Raumsollwert (°C) |
 | `<hc>_mixer_position` | Mischerstellung (%) – wird nur für erkannte Heizkreise mit Mischer angelegt |
+| `<hc>_flow_temperature` | Vorlauftemperatur (°C) – nur wenn beim Start erkannt |
+| `<hc>_flow_setpoint` | Vorlauf-Solltemperatur (°C) – nur wenn beim Start erkannt |
 | `system_pressure` | Systemdruck (bar) |
 | `heating_volume_flow` | Volumenstrom (L/min) – nur wenn beim Start erkannt |
 | `dhw_volume_flow` | Volumenstrom (L/min) – nur wenn beim Start erkannt |
@@ -189,8 +195,8 @@ Die Sensoren sind in Home Assistant auf mehrere Geräte verteilt. Untergeräte s
 | Buderus Wärmepumpe (Hauptgerät) | Verdichterleistung, Modulation, Vorlauf, Rücklauf, Außentemperatur, Systemdruck, Verdichterstarts und Betriebszeit gesamt | `<DEVICE_ID>` |
 | Heizung | Energiezähler Heizung, Volumenstrom, Verdichterstarts und Betriebszeit Heizung | `<DEVICE_ID>_heating` |
 | Warmwasser | Energiezähler, Volumenstrom, Warmwasser-Ist-/Solltemperatur, Verdichterstarts und Betriebszeit Warmwasser | `<DEVICE_ID>_dhw` |
-| Heizkreis 1 | Modus und Raumsollwert | `<DEVICE_ID>_hc1` |
-| Heizkreis 2 | Modus, Raumsollwert und ggf. Mischerstellung | `<DEVICE_ID>_hc2` |
+| Heizkreis 1 | Modus, Raumsollwert und Vorlaufwerte, ggf. Mischerstellung | `<DEVICE_ID>_hc1` |
+| Heizkreis 2 | Modus, Raumsollwert und Vorlaufwerte, ggf. Mischerstellung | `<DEVICE_ID>_hc2` |
 
 Verdichterstarts und Betriebszeit für Kühlen stehen nur im MQTT-Payload (`startsCooling`, `workingTimeCooling`); dafür werden keine Home-Assistant-Sensoren angelegt.
 
@@ -203,6 +209,8 @@ Temperaturfelder mit einem `open`-/`short`-Fehlerwert oder außerhalb von −50 
 Beim Start prüft der Dienst für `hc1` und `hc2`, ob der Mischer-Endpunkt verfügbar ist. Bei HTTP 404 werden Mischerabfrage und Sensor für diesen Heizkreis ausgelassen. Bei anderen Fehlern wird der Mischer vorsichtshalber als vorhanden angenommen und weiter abgefragt; ein vorübergehender Gateway-Ausfall verhindert so nicht die Sensorerkennung.
 
 Ebenso prüft der Dienst beim Start die beiden Volumenstrom-Endpunkte. Bei HTTP 404 werden Abfrage und Sensor für den jeweiligen Wert ausgelassen; bei anderen Fehlern wird er vorsichtshalber als vorhanden angenommen und weiter abgefragt.
+
+Auch die Vorlaufsignale werden beim Start je Heizkreis geprüft und nach derselben Regel behandelt. Sie stammen aus `/signals`, das nicht in der API-Spezifikation beschrieben ist und von der Anlage abhängt; `./scripts/probe-signals.sh` listet alle verfügbaren Signale auf. Einen gemessenen Vorlauf gibt es auf der Testanlage nur für den gemischten Heizkreis.
 
 Der Systemdruck wird nicht beim Start erkannt: Der Sensor wird immer angelegt, der Endpunkt in jedem Zyklus abgefragt. Antwortet das Gateway mit HTTP 404, wird nur eine Warnung geloggt und der Wert für diesen Zyklus weggelassen.
 
